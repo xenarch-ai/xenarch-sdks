@@ -766,7 +766,6 @@ export interface PayLinkSchemaResponse {
   version: string;
   currency: { default: string; supported: string[] };
   network: { default: string; supported: string[] };
-  max_amount_usd: string;
   fields: PayLinkSchemaField[];
 }
 

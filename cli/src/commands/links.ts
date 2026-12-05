@@ -52,10 +52,9 @@ const BUNDLED_SCHEMA: PayLinkSchemaResponse = {
   version: "bundled-fallback",
   currency: { default: "USDC", supported: ["USDC"] },
   network: { default: "base", supported: ["base"] },
-  max_amount_usd: "1.00",
   fields: [
     { field: "to", group: "A", type: "address", required: true, state: "lit", prompt: "Recipient wallet", advanced: false, enum: null, default: null, auto_fill: "wallet", help: null },
-    { field: "amount", group: "A", type: "amount", required: true, state: "lit", prompt: "Amount in USDC (max 1.00) or 'open'", advanced: false, enum: null, default: null, auto_fill: null, help: null },
+    { field: "amount", group: "A", type: "amount", required: true, state: "lit", prompt: "Amount in USDC (e.g. 20.00) or 'open'", advanced: false, enum: null, default: null, auto_fill: null, help: null },
     { field: "currency", group: "A", type: "enum", required: true, state: "lit", prompt: "Currency", advanced: false, enum: ["USDC"], default: "USDC", auto_fill: "USDC", help: null },
     { field: "network", group: "A", type: "enum", required: true, state: "lit", prompt: "Network", advanced: false, enum: ["base"], default: "base", auto_fill: "base", help: null },
     { field: "kind", group: "B", type: "enum", required: true, state: "lit", prompt: "Pay-link kind", advanced: false, enum: ["invoice", "subscription", "donation"], default: "invoice", auto_fill: null, help: null },
