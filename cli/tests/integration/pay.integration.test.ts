@@ -128,6 +128,40 @@ describe("pay command --max-price (real HTTP)", () => {
   });
 });
 
+describe("pay command without --max-price (real HTTP)", () => {
+  it("has no built-in $1 limit: a $25 gate reaches the dry run", async () => {
+    const pricey = new TestServer({ gatePrice: "25.0000" });
+    await pricey.start();
+
+    try {
+      const program = createProgram();
+      await program.parseAsync([
+        "node", "xenarch", "pay", "--dry-run", `${pricey.baseUrl}/gated`,
+      ]);
+
+      const output = vi.mocked(console.log).mock.calls.map((c) => c[0]).join("\n");
+      expect(output).toContain("[DRY RUN]");
+      expect(console.error).not.toHaveBeenCalledWith(
+        expect.stringContaining("exceeds max price"),
+      );
+    } finally {
+      await pricey.stop();
+    }
+  });
+
+  it("rejects a non-numeric --max-price instead of ignoring it", async () => {
+    const program = createProgram();
+    await program.parseAsync([
+      "node", "xenarch", "pay", "--dry-run", "--max-price", "abc",
+      `${server.baseUrl}/gated`,
+    ]);
+
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("--max-price must be a positive USD amount"),
+    );
+  });
+});
+
 describe("pay command with expired gate (real HTTP)", () => {
   it("rejects expired gate from server", async () => {
     const expiredServer = new TestServer({

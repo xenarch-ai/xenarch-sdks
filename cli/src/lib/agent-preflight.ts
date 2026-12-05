@@ -29,6 +29,28 @@ export interface PreflightAllow {
   ok: true;
   auth_token: string;
   expires_in: number;
+  // The owner's managed caps; all null when none are set in the dashboard.
+  cap_per_tx?: string | null;
+  cap_daily?: string | null;
+  cap_monthly?: string | null;
+}
+
+/**
+ * XEN-794: an allowed preflight with no dashboard caps and no --max-price
+ * means nothing bounds this payment. Refuse instead of paying unlimited.
+ * Nothing was charged against caps (there are none), so no refund receipt
+ * is needed.
+ */
+export function noSpendingLimitRefusal(
+  preflight: PreflightAllow,
+  hasOwnLimit: boolean,
+): string | null {
+  if (hasOwnLimit) return null;
+  if (preflight.cap_per_tx || preflight.cap_daily || preflight.cap_monthly) return null;
+  return (
+    "No spending limit is set for this agent, so it will not pay. Pass --max-price <usd>, " +
+    "or set your agent's caps at https://dash.xenarch.dev/agent/caps."
+  );
 }
 
 export interface PreflightDeny {

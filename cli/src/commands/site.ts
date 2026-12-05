@@ -208,7 +208,7 @@ export function registerSiteCommands(program: Command): void {
   site
     .command("pricing <id>")
     .description("Show or set a site's pricing. No set-flags → show.")
-    .option("--price <usd>", "Default price per gated request (0–1 USDC)")
+    .option("--price <usd>", "Default price per gated request, in USDC")
     .option("--billing-scope <scope>", "page | path")
     .option("--rules <json>", "Full rules array, e.g. '[{\"path\":\"/x\",\"price_usd\":\"0.01\",\"billing_scope\":\"page\"}]'")
     .option("--confirm", "Confirm the change non-interactively")
