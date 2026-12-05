@@ -13,7 +13,11 @@ import {
 } from "./api.js";
 import { loadSigner } from "./wallet.js";
 import { connectWalletConnect } from "./wc-connect.js";
-import { checkPreflight, formatDenyMessage } from "./agent-preflight.js";
+import {
+  checkPreflight,
+  formatDenyMessage,
+  noSpendingLimitRefusal,
+} from "./agent-preflight.js";
 import {
   type Config,
   type GateResponse,
@@ -44,7 +48,7 @@ export async function loadPayerSigner(
 
 // 10 × 3s = 30s. Covers the tx indexing on Base (~2s blocks) AND a 202
 // "awaiting confirmations" wait once REQUIRED_CONFIRMATIONS > 1 (XEN-574) —
-// comfortably more than any realistic depth for the max-$1 payments this rail
+// comfortably more than any realistic depth for the payments this rail
 // carries.
 const CLAIM_RETRIES = 10;
 const CLAIM_RETRY_DELAY_MS = 3000;
@@ -94,7 +98,7 @@ export async function payLinkWrapped(
   apiBase: string,
   linkId: string,
   signer: ethers.Signer,
-  opts: { maxPriceUsd: number },
+  opts: { maxPriceUsd?: number },
 ): Promise<PayLinkFlowResult> {
   const env = await initiateLinkPayment(apiBase, linkId);
   if (env.error) throw new Error(env.error);
@@ -104,9 +108,10 @@ export async function payLinkWrapped(
 
   const accept = env.accepts.find((a) => a.scheme === "exact") ?? env.accepts[0];
   const priceUsd = ethers.formatUnits(BigInt(accept.maxAmountRequired), 6);
-  if (parseFloat(priceUsd) > opts.maxPriceUsd) {
+  // The owner's own optional --max-price limit; no built-in limit (XEN-794).
+  if (opts.maxPriceUsd !== undefined && parseFloat(priceUsd) > opts.maxPriceUsd) {
     throw new Error(
-      `Pay-link price $${priceUsd} exceeds max price $${opts.maxPriceUsd.toFixed(2)}. Use --max-price to raise it.`,
+      `Pay-link price $${priceUsd} exceeds max price $${opts.maxPriceUsd} you set with --max-price.`,
     );
   }
 
@@ -128,6 +133,8 @@ export async function payLinkWrapped(
     throw new Error(reason);
   }
   // XEN-480: preflight is allowed here (the !ok branch threw above).
+  const noLimit = noSpendingLimitRefusal(preflight, opts.maxPriceUsd !== undefined);
+  if (noLimit) throw new Error(noLimit);
   const authToken = preflight.auth_token;
 
   // Adapt the initiate envelope into the GateResponse shape executePayment

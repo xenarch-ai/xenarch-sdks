@@ -3,6 +3,7 @@ import { readConfig } from "../lib/config.js";
 import { payLinkWrapped, loadPayerSigner } from "../lib/pay-link-flow.js";
 import { reportReceipt } from "../lib/agent-receipts.js";
 import { bold, green, yellow, dim, cyan } from "../lib/output.js";
+import { parseMaxPrice } from "./pay.js";
 
 export function registerPayLinkCommand(program: Command): void {
   program
@@ -11,12 +12,17 @@ export function registerPayLinkCommand(program: Command): void {
     .argument("<id>", "Pay-link id")
     .option(
       "--max-price <usd>",
-      "Refuse to pay if price exceeds this amount in USD",
-      "1.00",
+      "Your own limit for this payment: refuse if the price is above this USD amount (optional; your dashboard caps always apply)",
     )
     .action(async (id: string, opts, cmd: Command) => {
       const globals = cmd.optsWithGlobals();
       const jsonOutput: boolean = globals.json ?? false;
+      const maxPriceUsd = parseMaxPrice(opts.maxPrice);
+      if (maxPriceUsd === null) {
+        console.error("--max-price must be a positive USD amount, e.g. 25.00.");
+        process.exitCode = 1;
+        return;
+      }
       try {
         const config = await readConfig();
         const apiBase = globals.apiBase ?? config.api_base;
@@ -29,9 +35,7 @@ export function registerPayLinkCommand(program: Command): void {
         }
         if (!jsonOutput) console.log(`Paying pay-link ${bold(id)}…\n`);
 
-        const res = await payLinkWrapped(apiBase, id, signer, {
-          maxPriceUsd: parseFloat(opts.maxPrice),
-        });
+        const res = await payLinkWrapped(apiBase, id, signer, { maxPriceUsd });
 
         // Report to the agent control plane (best-effort; no-op without a token).
         await reportReceipt(config.api_base, {

@@ -15,7 +15,11 @@ import {
 } from "../lib/pay-link-flow.js";
 import { loadCache, cacheToken, getRecentPayment } from "../lib/token-cache.js";
 import { reportReceipt } from "../lib/agent-receipts.js";
-import { checkPreflight, formatDenyMessage } from "../lib/agent-preflight.js";
+import {
+  checkPreflight,
+  formatDenyMessage,
+  noSpendingLimitRefusal,
+} from "../lib/agent-preflight.js";
 import { bold, green, yellow, dim } from "../lib/output.js";
 
 function isValidUrl(s: string): boolean {
@@ -62,7 +66,7 @@ async function payVanillaX402(
   signer: ethers.Signer,
   signerAddress: string,
   config: { api_base: string },
-  opts: { url: string; maxPrice: number; dryRun: boolean; jsonOutput: boolean },
+  opts: { url: string; maxPrice?: number; dryRun: boolean; jsonOutput: boolean },
 ): Promise<void> {
   const { url, maxPrice, dryRun, jsonOutput } = opts;
 
@@ -76,9 +80,9 @@ async function payVanillaX402(
   }
   const { accept, amount, priceUsd } = selection;
 
-  if (parseFloat(priceUsd) > maxPrice) {
+  if (maxPrice !== undefined && parseFloat(priceUsd) > maxPrice) {
     console.error(
-      `Price $${priceUsd} exceeds max price $${maxPrice.toFixed(2)}. Use --max-price to increase the limit.`,
+      `Price $${priceUsd} exceeds max price $${maxPrice} you set with --max-price.`,
     );
     process.exitCode = 1;
     return;
@@ -113,6 +117,12 @@ No transaction sent.`);
   }
   // preflight is allowed here (the !ok branch returned above); XEN-480
   // removed the no-token bypass, so this is always a real preflight token.
+  const noLimit = noSpendingLimitRefusal(preflight, maxPrice !== undefined);
+  if (noLimit) {
+    console.error(noLimit);
+    process.exitCode = 1;
+    return;
+  }
   authToken = preflight.auth_token;
 
   console.log(`Paying $${priceUsd} USDC (vanilla x402) for ${url}\n`);
@@ -162,6 +172,13 @@ No transaction sent.`);
   console.log(formatPaidContent(result.content, result.contentType));
 }
 
+/** Parse an optional --max-price. undefined = not set; null = invalid. */
+export function parseMaxPrice(raw: unknown): number | undefined | null {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export function registerPayCommand(program: Command): void {
   program
     .command("pay")
@@ -170,14 +187,20 @@ export function registerPayCommand(program: Command): void {
     .option("--dry-run", "Show what would happen without sending a transaction")
     .option(
       "--max-price <usd>",
-      "Refuse to pay if price exceeds this amount in USD",
-      "1.00",
+      "Your own limit for this payment: refuse if the price is above this USD amount (optional; your dashboard caps always apply)",
     )
     .action(async (url: string, opts, cmd) => {
       const globals = cmd.optsWithGlobals();
       const jsonOutput: boolean = globals.json ?? false;
       const dryRun: boolean = opts.dryRun ?? false;
-      const maxPrice = parseFloat(opts.maxPrice);
+      // --max-price is the owner's own optional limit; there is no built-in
+      // one (XEN-794). Managed caps apply through the preflight either way.
+      const maxPrice = parseMaxPrice(opts.maxPrice);
+      if (maxPrice === null) {
+        console.error("--max-price must be a positive USD amount, e.g. 25.00.");
+        process.exitCode = 1;
+        return;
+      }
 
       if (!isValidUrl(url)) {
         console.error(
@@ -287,10 +310,10 @@ Replay with:
         const gate = result.gate;
         const price = parseFloat(gate.price_usd);
 
-        // Check max price
-        if (price > maxPrice) {
+        // Check the owner's own --max-price limit, if set
+        if (maxPrice !== undefined && price > maxPrice) {
           console.error(
-            `Price $${gate.price_usd} exceeds max price $${maxPrice.toFixed(2)}. Use --max-price to increase the limit.`,
+            `Price $${gate.price_usd} exceeds max price $${maxPrice} you set with --max-price.`,
           );
           process.exitCode = 1;
           return;
@@ -346,6 +369,12 @@ No transaction sent.`);
           return;
         }
         // XEN-480: no more no-token bypass — preflight is allowed here.
+        const noLimit = noSpendingLimitRefusal(preflight, maxPrice !== undefined);
+        if (noLimit) {
+          console.error(noLimit);
+          process.exitCode = 1;
+          return;
+        }
         authToken = preflight.auth_token;
 
         // Execute payment via third-party facilitator
